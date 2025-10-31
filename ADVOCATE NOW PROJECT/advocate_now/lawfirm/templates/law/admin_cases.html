@@ -1,0 +1,167 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Admin Cases | Advocate Now</title>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; font-family: 'Segoe UI', sans-serif; background: #f4f6f9; display: flex; min-height: 100vh; }
+
+    /* Sidebar */
+       .sidebar { 
+            width:250px; 
+            background:#2c2c2c; 
+            color:#ecf0f1; 
+            display:flex; 
+            flex-direction:column; 
+            padding:20px; 
+            align-items:center; 
+            height:100%; 
+            position:sticky; 
+            top:0;
+            overflow-y:auto; /* allows scrolling if content exceeds height */
+        }
+        .sidebar img.logo { max-width:120px; margin-bottom:20px; border-radius:10px; }
+        .sidebar a { display:block; width:100%; color:#ecf0f1; text-decoration:none; padding:10px 12px; margin:6px 0; border-radius:5px; transition: background 0.2s; }
+        .sidebar a:hover { background:#550000; }
+        .sidebar a.active { background:#660000; }
+
+    /* Main content */
+    .main-content { flex: 1; padding: 20px; overflow-y: auto; }
+    h1 { color: #660000; margin-bottom: 20px; }
+
+    /* Table */
+    table { width: 100%; border-collapse: collapse; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
+    th, td { padding: 10px 12px; text-align: left; }
+    th { background: #660000; color: white; }
+    tr:nth-child(even) { background: #f4f6f9; }
+
+    /* Buttons */
+    .btn { padding: 6px 10px; border: none; border-radius: 5px; cursor: pointer; color: white; font-size: 0.9rem; }
+    .btn.edit { background: #2980b9; }
+    .btn.edit:hover { background: #1f6391; }
+    .btn.delete { background: #e74c3c; }
+    .btn.delete:hover { background: #c0392b; }
+    .btn.add { background: #27ae60; margin-bottom: 15px; }
+    .btn.add:hover { background: #1e8449; }
+
+    /* Modal */
+    .modal { display: none; position: fixed; top:0; left:0; width: 100%; height:100%; background: rgba(0,0,0,0.6); justify-content: center; align-items: center; }
+    .modal-content { background: white; padding: 20px; border-radius: 10px; width: 400px; position: relative; }
+    .modal-content h2 { color: #660000; margin-bottom: 15px; }
+    .modal-content label { display: block; margin-top: 10px; font-weight: 600; }
+    .modal-content input, .modal-content select, .modal-content textarea { width: 100%; padding: 6px; margin-top: 4px; border-radius: 5px; border: 1px solid #ccc; }
+    .close { position: absolute; top: 10px; right: 15px; cursor: pointer; font-size: 1.2rem; color: #660000; }
+  </style>
+</head>
+<body>
+  <!-- Sidebar -->
+  <div class="sidebar">
+        <img src="{% static 'law/advocate_logo.jpg' %}" alt="Advocate Now Logo" class="logo" />
+        <a href="{% url 'admin_dashboard' %}" ><i class="fa fa-home"></i> Dashboard</a>
+        <a href="{% url 'manage_users' %}"><i class="fa fa-users"></i> Manage Users</a>
+        <a href="{% url 'manage_appointments' %}"><i class="fa fa-calendar-alt"></i> Manage Appointments</a>
+        <a href="{% url 'admin_cases' %}" class="active"><i class="fa fa-briefcase"></i> Cases</a>
+        <a href="{% url 'admin_case_track' %}"><i class="fa fa-briefcase"></i> Case Track</a>
+        <a href="{% url 'reports' %}"><i class="fa fa-file-alt"></i> Reports</a>
+        <a href="{% url 'case_report' %}"><i class="fa fa-briefcase"></i> Case Report</a>
+        <a href="{% url 'case_duration' %}"><i class="fa fa-clock"></i> Case Duration Report</a>
+        <a href="{% url 'logout' %}"><i class="fa fa-sign-out-alt"></i> Logout</a>
+    </div>
+
+  <!-- Main Content -->
+  <div class="main-content">
+    <h1>Cases Management</h1>
+
+    <button class="btn add" onclick="openModal()">+ Add New Case</button>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Title</th>
+          <th>Client</th>
+          <th>Lawyer</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for case in cases %}
+        <tr>
+          <td>{{ case.title }}</td>
+          <td>{{ case.client.get_full_name }}</td>
+          <td>{{ case.lawyer.name }}</td>
+          <td>{{ case.get_status_display }}</td>
+          <td>
+            <button class="btn edit" 
+              onclick="openModal('{{ case.id }}','{{ case.title }}','{{ case.client.id }}','{{ case.lawyer.id }}','{{ case.notes|escapejs }}','{{ case.status }}')">Edit</button>
+            <a href="{% url 'delete_case' case.id %}" class="btn delete">Delete</a>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5">No cases found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Modal -->
+  <div class="modal" id="caseModal">
+    <div class="modal-content">
+      <span class="close" onclick="closeModal()">&times;</span>
+      <h2 id="modalTitle">Add Case</h2>
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="case_id" id="case_id">
+        <label>Title</label>
+        <input type="text" name="title" id="title" required>
+
+        <label>Client</label>
+        <select name="client_id" id="client_id" required>
+          {% for client in clients %}
+          <option value="{{ client.id }}">{{ client.get_full_name }}</option>
+          {% endfor %}
+        </select>
+
+        <label>Lawyer</label>
+        <select name="lawyer_id" id="lawyer_id" required>
+          {% for lawyer in lawyers %}
+          <option value="{{ lawyer.id }}">{{ lawyer.name }}</option>
+          {% endfor %}
+        </select>
+
+        <label>Notes</label>
+        <textarea name="notes" id="notes" rows="3"></textarea>
+
+        <label>Status</label>
+        <select name="status" id="status" required>
+          <option value="open">Open</option>
+          <option value="in_progress">In Progress</option>
+          <option value="closed">Closed</option>
+        </select>
+
+        <button type="submit" class="btn add" style="margin-top: 10px;">Save</button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    function openModal(id='', title='', client_id='', lawyer_id='', notes='', status='open') {
+      document.getElementById('caseModal').style.display = 'flex';
+      document.getElementById('modalTitle').innerText = id ? 'Edit Case' : 'Add Case';
+      document.getElementById('case_id').value = id;
+      document.getElementById('title').value = title;
+      document.getElementById('client_id').value = client_id;
+      document.getElementById('lawyer_id').value = lawyer_id;
+      document.getElementById('notes').value = notes;
+      document.getElementById('status').value = status;
+    }
+
+    function closeModal() {
+      document.getElementById('caseModal').style.display = 'none';
+    }
+  </script>
+</body>
+</html>

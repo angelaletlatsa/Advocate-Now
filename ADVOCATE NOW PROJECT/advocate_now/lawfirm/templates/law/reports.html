@@ -1,0 +1,242 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Admin Report | Advocate Now</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <style>
+        *, *::before, *::after { box-sizing: border-box; }
+        body { margin:0; font-family:'Segoe UI', sans-serif; display:flex; height:100vh; background-color:#f4f6f9; }
+
+        /* Sidebar */
+       .sidebar { 
+            width:250px; 
+            background:#2c2c2c; 
+            color:#ecf0f1; 
+            display:flex; 
+            flex-direction:column; 
+            padding:20px; 
+            align-items:center; 
+            height:100%; 
+            position:sticky; 
+            top:0;
+            overflow-y:auto; /* allows scrolling if content exceeds height */
+        }
+        .sidebar img.logo { max-width:120px; margin-bottom:20px; border-radius:10px; }
+        .sidebar a { display:block; width:100%; color:#ecf0f1; text-decoration:none; padding:10px 12px; margin:6px 0; border-radius:5px; transition: background 0.2s; }
+        .sidebar a:hover { background:#550000; }
+        .sidebar a.active { background:#660000; }
+
+        /* Main content */
+        .main-content { flex:1; padding:20px; overflow-y:auto; }
+        h1 { font-size:1.8rem; color:#660000; margin-bottom:20px; }
+        h2 { font-size:1.2rem; margin:25px 0 12px; color:#660000; border-bottom:2px solid #660000; display:inline-block; padding-bottom:4px; }
+
+        /* Cards */
+        .cards { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:12px; margin-bottom:25px; }
+        .card { background:white; padding:12px; border-radius:10px; text-align:center; box-shadow:0 2px 6px rgba(0,0,0,0.08); }
+        .card i { font-size:1.3rem; color:#660000; margin-bottom:5px; }
+        .card h3 { font-size:0.9rem; margin-bottom:4px; }
+        .card p { font-size:1.1rem; font-weight:bold; color:#333; }
+
+        /* Tables */
+        table { width:100%; border-collapse:collapse; margin:15px 0; background:white; border-radius:10px; overflow:hidden; box-shadow:0 2px 6px rgba(0,0,0,0.05); }
+        th, td { padding:10px 12px; text-align:left; font-size:14px; }
+        th { background:#660000; color:white; font-weight:600; }
+        tr:nth-child(even) { background:#f4f6f9; }
+        tr:hover { background:#f1f1f1; }
+
+        .status { padding:4px 10px; border-radius:15px; font-weight:600; font-size:12px; color:white; }
+        .status.upcoming { background-color:#e67e22; }
+        .status.completed { background-color:#27ae60; }
+
+        /* Button */
+        .download-btn {
+          background:#660000;
+          color:white;
+          border:none;
+          padding:8px 15px;
+          border-radius:6px;
+          cursor:pointer;
+          font-size:14px;
+          margin-bottom:15px;
+        }
+        .download-btn:hover { background:#550000; }
+
+        @media (max-width:800px) { .cards { grid-template-columns:1fr; } .sidebar { width:180px; } }
+  </style>
+</head>
+<body>
+
+  <!-- Sidebar -->
+  <div class="sidebar">
+    <img src="{% static 'law/advocate_logo.jpg' %}" alt="Advocate Now Logo" class="logo" />
+    <a href="{% url 'admin_dashboard' %}"><i class="fa fa-home"></i> Dashboard</a>
+    <a href="{% url 'manage_users' %}"><i class="fa fa-users"></i> Manage Users</a>
+    <a href="{% url 'manage_appointments' %}"><i class="fa fa-calendar-alt"></i> Manage Appointments</a>
+    <a href="{% url 'admin_cases' %}"><i class="fa fa-briefcase"></i> Cases</a>
+    <a href="{% url 'admin_case_track' %}" ><i class="fa fa-briefcase"></i> Case Track</a>
+    <a href="{% url 'reports' %}" class="active"><i class="fa fa-file-alt"></i> Reports</a>
+    <a href="{% url 'case_report' %}"><i class="fa fa-briefcase"></i> Case Report</a>
+    <a href="{% url 'case_duration' %}"><i class="fa fa-clock"></i> Case Duration Report</a>
+    <a href="{% url 'logout' %}"><i class="fa fa-sign-out-alt"></i> Logout</a>
+  </div>
+
+  <!-- Main content -->
+  <div class="main-content" id="reportContent">
+    <h1>Admin Report</h1>
+
+    <button class="download-btn" onclick="downloadPDF()">⬇ Download as PDF</button>
+
+    <!-- Stats Cards -->
+    <div class="cards">
+      <div class="card"><i class="fa fa-users"></i><h3>Total Users</h3><p>{{ total_users }}</p></div>
+      <div class="card"><i class="fa fa-user"></i><h3>Total Clients</h3><p>{{ total_clients }}</p></div>
+      <div class="card"><i class="fa fa-gavel"></i><h3>Total Lawyers</h3><p>{{ total_lawyers }}</p></div>
+      <div class="card"><i class="fa fa-calendar-check"></i><h3>Appointments</h3><p>{{ appointments.count }}</p></div>
+      <div class="card"><i class="fa fa-briefcase"></i><h3>Cases</h3><p>{{ cases.count }}</p></div>
+    </div>
+
+    <!-- Users -->
+    <h2>Users</h2>
+    <table>
+      <thead><tr><th>Username</th><th>Email</th><th>Role</th><th>Date Joined</th></tr></thead>
+      <tbody>
+        {% for user in users %}
+          <tr>
+            <td>{{ user.username }}</td>
+            <td>{{ user.email }}</td>
+            <td>{{ user.profile.role }}</td>
+            <td>{{ user.date_joined|date:"F j, Y" }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="4">No users found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <!-- Appointments -->
+    <h2>Appointments</h2>
+    <table>
+      <thead><tr><th>Client</th><th>Lawyer</th><th>Date</th><th>Time</th><th>Status</th><th>Details</th></tr></thead>
+      <tbody>
+        {% for appointment in appointments %}
+          <tr>
+            <td>{{ appointment.client.username }}</td>
+            <td>{{ appointment.lawyer.name }}</td>
+            <td>{{ appointment.date|date:"F j, Y" }}</td>
+            <td>{{ appointment.time|time:"g:i a" }}</td>
+            <td>
+              {% if appointment.status == "upcoming" %}
+                <span class="status upcoming">Upcoming</span>
+              {% elif appointment.status == "completed" %}
+                <span class="status completed">Completed</span>
+              {% else %}
+                <span class="status">{{ appointment.status }}</span>
+              {% endif %}
+            </td>
+            <td>{{ appointment.details }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="6">No appointments found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <!-- Cases -->
+    <h2>Case Tracking</h2>
+    <table>
+      <thead><tr><th>Title</th><th>Client</th><th>Lawyer</th><th>Status</th><th>Notes</th><th>Created</th><th>Updated</th></tr></thead>
+      <tbody>
+        {% for case in cases %}
+          <tr>
+            <td>{{ case.title }}</td>
+            <td>{{ case.client.username }}</td>
+            <td>{{ case.lawyer.name }}</td>
+            <td>{{ case.status }}</td>
+            <td>{{ case.notes }}</td>
+            <td>{{ case.created_at|date:"F j, Y" }}</td>
+            <td>{{ case.updated_at|date:"F j, Y" }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="7">No cases found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <!-- Feedback -->
+    <h2>Feedback</h2>
+    <table>
+      <thead><tr><th>Client</th><th>Rating</th><th>Review</th><th>Date</th></tr></thead>
+      <tbody>
+        {% for fb in feedbacks %}
+          <tr>
+            <td>{{ fb.client.username }}</td>
+            <td>{{ fb.rating }}</td>
+            <td>{{ fb.review }}</td>
+            <td>{{ fb.date|date:"F j, Y" }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="4">No feedback found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <!-- Availability -->
+    <h2>Lawyer Availability</h2>
+    <table>
+      <thead><tr><th>Lawyer</th><th>Date</th><th>Start Time</th><th>End Time</th></tr></thead>
+      <tbody>
+        {% for slot in availability %}
+          <tr>
+            <td>{{ slot.lawyer.name }}</td>
+            <td>{{ slot.date|date:"F j, Y" }}</td>
+            <td>{{ slot.start_time|time:"g:i a" }}</td>
+            <td>{{ slot.end_time|time:"g:i a" }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="4">No availability slots found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <!-- PDF Script -->
+  <script>
+    async function downloadPDF() {
+      const { jsPDF } = window.jspdf;
+      const pdf = new jsPDF("p", "pt", "a4");
+
+      const element = document.getElementById("reportContent");
+      const canvas = await html2canvas(element, { scale: 2 });
+      const imgData = canvas.toDataURL("image/png");
+
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const pageHeight = pdf.internal.pageSize.getHeight();
+
+      const imgProps = pdf.getImageProperties(imgData);
+      const imgHeight = (imgProps.height * pageWidth) / imgProps.width;
+
+      let position = 0;
+      if (imgHeight < pageHeight) {
+        pdf.addImage(imgData, "PNG", 0, 0, pageWidth, imgHeight);
+      } else {
+        let heightLeft = imgHeight;
+        let y = 0;
+        while (heightLeft > 0) {
+          pdf.addImage(imgData, "PNG", 0, y, pageWidth, imgHeight);
+          heightLeft -= pageHeight;
+          y -= pageHeight;
+          if (heightLeft > 0) pdf.addPage();
+        }
+      }
+
+      pdf.save("Admin_Report.pdf");
+    }
+  </script>
+
+</body>
+</html>
